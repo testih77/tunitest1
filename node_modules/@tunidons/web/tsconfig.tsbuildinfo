@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/layout.tsx","./src/components/protectedroute.tsx","./src/lib/api.ts","./src/lib/auth.tsx","./src/pages/adminpage.tsx","./src/pages/associationpage.tsx","./src/pages/authpage.tsx","./src/pages/campaignspage.tsx","./src/pages/companypage.tsx"],"version":"5.9.3"}
