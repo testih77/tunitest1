@@ -10,8 +10,8 @@ process.env.APP_URL = "http://localhost:5173";
 
 const state = {
   donation: {
-    id: "d1",
-    campaignId: "c1",
+    id: "d1111111-1111-1111-1111-111111111111",
+    campaignId: "c1111111-1111-1111-1111-111111111111",
     donorId: "u-donor",
     amount: 100,
     status: "INITIATED" as const
@@ -34,8 +34,8 @@ vi.mock("../prisma.js", () => {
   const prisma = {
     campaign: {
       findUnique: vi.fn(async ({ where }: any) => {
-        if (where.id === "c1") {
-          return { id: "c1", status: "APPROVED", goalAmount: 1000, ownerId: "u-asso" };
+        if (where.id === "c1111111-1111-1111-1111-111111111111") {
+          return { id: "c1111111-1111-1111-1111-111111111111", status: "APPROVED", goalAmount: 1000, ownerId: "u-asso" };
         }
         return null;
       }),
@@ -43,7 +43,7 @@ vi.mock("../prisma.js", () => {
     },
     donation: {
       create: vi.fn(async ({ data }: any) => ({ ...state.donation, ...data })),
-      findUnique: vi.fn(async ({ where }: any) => (where.id === "d1" ? state.donation : null)),
+      findUnique: vi.fn(async ({ where }: any) => (where.id === "d1111111-1111-1111-1111-111111111111" ? state.donation : null)),
       update: vi.fn(async ({ data }: any) => ({ ...state.donation, ...data }))
     },
     transaction: {
@@ -78,8 +78,8 @@ const { app } = await import("../app.js");
 describe("donation flow integration", () => {
   beforeEach(() => {
     state.donation = {
-      id: "d1",
-      campaignId: "c1",
+      id: "d1111111-1111-1111-1111-111111111111",
+      campaignId: "c1111111-1111-1111-1111-111111111111",
       donorId: "u-donor",
       amount: 100,
       status: "INITIATED"
@@ -92,13 +92,13 @@ describe("donation flow integration", () => {
     const createResponse = await request(app)
       .post("/donations")
       .set("authorization", `Bearer ${token}`)
-      .send({ campaignId: "c1", amount: 100 });
+      .send({ campaignId: "c1111111-1111-1111-1111-111111111111", amount: 100 });
 
     expect(createResponse.status).toBe(201);
-    expect(createResponse.body.campaignId).toBe("c1");
+    expect(createResponse.body.campaignId).toBe("c1111111-1111-1111-1111-111111111111");
 
     const confirmResponse = await request(app)
-      .post("/donations/d1/confirm")
+      .post("/donations/d1111111-1111-1111-1111-111111111111/confirm")
       .set("authorization", `Bearer ${token}`)
       .send();
 
