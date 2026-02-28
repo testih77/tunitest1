@@ -78,18 +78,7 @@ function singleParam(value: string | string[] | undefined) {
   return "";
 }
 
-function requireModel(model: unknown, res: express.Response, modelName: string) {
-  if (!model) {
-    res.status(503).json({
-      message: `Model ${modelName} unavailable. Run prisma generate and prisma db push/migrate.`
-    });
-    return false;
-  }
-  return true;
-}
-
 export const app = express();
-const prismaAny = prisma as any;
 app.use(helmet());
 app.use(cors({ origin: config.APP_URL, credentials: false }));
 app.use(express.json({ limit: "1mb" }));
@@ -254,10 +243,7 @@ app.post("/campaigns/:id/close", requireAuth, requireRoles(UserRole.ADMIN), asyn
   const existingCommission = await prisma.ledgerEntry.findFirst({
     where: { campaignId: campaign.id, entryType: "COMMISSION_APPLIED" }
   });
-  if (!requireModel(prismaAny.platformCommission, res, "PlatformCommission")) {
-    return;
-  }
-  const existingCommissionRow = await prismaAny.platformCommission.findUnique({
+  const existingCommissionRow = await prisma.platformCommission.findUnique({
     where: { campaignId: campaign.id }
   });
 
@@ -279,7 +265,7 @@ app.post("/campaigns/:id/close", requireAuth, requireRoles(UserRole.ADMIN), asyn
       });
     }
     if (!existingCommissionRow && commission > 0) {
-      await (tx as any).platformCommission.create({
+      await tx.platformCommission.create({
         data: {
           campaignId: campaign.id,
           rate: new Prisma.Decimal(0.03),
@@ -748,15 +734,12 @@ app.get("/admin/transactions", requireAuth, requireRoles(UserRole.ADMIN), async 
 });
 
 app.get("/admin/commissions", requireAuth, requireRoles(UserRole.ADMIN), async (_req, res) => {
-  if (!requireModel(prismaAny.platformCommission, res, "PlatformCommission")) {
-    return;
-  }
-  const rows = await prismaAny.platformCommission.findMany({
+  const rows = await prisma.platformCommission.findMany({
     include: { campaign: { select: { title: true } } },
     orderBy: { createdAt: "desc" }
   });
   return res.json(
-    rows.map((row: any) => ({
+    rows.map((row) => ({
       ...row,
       rate: Number(row.rate),
       baseAmount: Number(row.baseAmount),
@@ -798,9 +781,6 @@ app.get("/admin/expenses/pending", requireAuth, requireRoles(UserRole.ADMIN), as
 });
 
 app.post("/disputes", requireAuth, requireRoles(UserRole.ASSOCIATION, UserRole.COMPANY, UserRole.DONOR), async (req, res) => {
-  if (!requireModel(prismaAny.dispute, res, "Dispute")) {
-    return;
-  }
   const parsed = disputeSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ message: parsed.error.flatten() });
@@ -809,7 +789,7 @@ app.post("/disputes", requireAuth, requireRoles(UserRole.ASSOCIATION, UserRole.C
   if (!campaign) {
     return res.status(404).json({ message: "Campaign not found" });
   }
-  const row = await prismaAny.dispute.create({
+  const row = await prisma.dispute.create({
     data: {
       campaignId: parsed.data.campaignId,
       openedById: req.auth!.userId,
@@ -828,10 +808,7 @@ app.post("/disputes", requireAuth, requireRoles(UserRole.ASSOCIATION, UserRole.C
 });
 
 app.get("/admin/disputes", requireAuth, requireRoles(UserRole.ADMIN), async (_req, res) => {
-  if (!requireModel(prismaAny.dispute, res, "Dispute")) {
-    return;
-  }
-  const disputes = await prismaAny.dispute.findMany({
+  const disputes = await prisma.dispute.findMany({
     include: {
       campaign: { select: { title: true } },
       openedBy: { select: { fullName: true, email: true } },
@@ -843,15 +820,12 @@ app.get("/admin/disputes", requireAuth, requireRoles(UserRole.ADMIN), async (_re
 });
 
 app.post("/admin/disputes/:id/resolve", requireAuth, requireRoles(UserRole.ADMIN), async (req, res) => {
-  if (!requireModel(prismaAny.dispute, res, "Dispute")) {
-    return;
-  }
   const disputeId = singleParam(req.params.id);
-  const dispute = await prismaAny.dispute.findUnique({ where: { id: disputeId } });
+  const dispute = await prisma.dispute.findUnique({ where: { id: disputeId } });
   if (!dispute || dispute.status !== "OPEN") {
     return res.status(404).json({ message: "Dispute not found or already resolved" });
   }
-  const updated = await prismaAny.dispute.update({
+  const updated = await prisma.dispute.update({
     where: { id: dispute.id },
     data: {
       status: "RESOLVED",
