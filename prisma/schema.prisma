@@ -1,0 +1,217 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  DONOR
+  ASSOCIATION
+  ADMIN
+  COMPANY
+}
+
+enum CampaignStatus {
+  PENDING
+  APPROVED
+  CLOSED
+}
+
+enum TransactionStatus {
+  INITIATED
+  CONFIRMED
+  FAILED
+  REFUNDED
+}
+
+enum ExpenseStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum AuditAction {
+  DONATION_CREATED
+  DONATION_CONFIRMED
+  EXPENSE_SUBMITTED
+  EXPENSE_APPROVED
+  EXPENSE_REJECTED
+  CAMPAIGN_CREATED
+  CAMPAIGN_APPROVED
+  DISPUTE_OPENED
+  DISPUTE_RESOLVED
+}
+
+enum DisputeStatus {
+  OPEN
+  RESOLVED
+}
+
+model User {
+  id              String         @id @default(uuid())
+  email           String         @unique
+  passwordHash    String
+  fullName        String
+  role            UserRole
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  campaigns       Campaign[]     @relation("CampaignOwner")
+  donations       Donation[]
+  expenses        Expense[]      @relation("ExpenseSubmitter")
+  expenseReviews  Expense[]      @relation("ExpenseReviewer")
+  transactions    Transaction[]
+  auditLogs       AuditLog[]
+  sponsoredLinks  CampaignSponsor[]
+  disputesOpened  Dispute[]       @relation("DisputeOpenedBy")
+  disputesHandled Dispute[]       @relation("DisputeHandledBy")
+}
+
+model Campaign {
+  id               String           @id @default(uuid())
+  ownerId           String
+  title             String
+  description       String
+  goalAmount        Decimal          @db.Decimal(12, 3)
+  collectedAmount   Decimal          @default(0) @db.Decimal(12, 3)
+  status            CampaignStatus   @default(PENDING)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  closedAt          DateTime?
+  owner             User             @relation("CampaignOwner", fields: [ownerId], references: [id])
+  donations         Donation[]
+  transactions      Transaction[]
+  expenses          Expense[]
+  ledgerEntries     LedgerEntry[]
+  sponsors          CampaignSponsor[]
+  disputes          Dispute[]
+  platformCommission PlatformCommission?
+
+  @@index([ownerId, status])
+  @@index([status, createdAt])
+}
+
+model Donation {
+  id              String            @id @default(uuid())
+  campaignId      String
+  donorId         String
+  amount          Decimal           @db.Decimal(12, 3)
+  status          TransactionStatus @default(INITIATED)
+  createdAt       DateTime          @default(now())
+  confirmedAt     DateTime?
+  campaign        Campaign          @relation(fields: [campaignId], references: [id])
+  donor           User              @relation(fields: [donorId], references: [id])
+  transactions    Transaction[]
+
+  @@index([campaignId, status])
+  @@index([donorId, createdAt])
+}
+
+model Transaction {
+  id                 String            @id @default(uuid())
+  donationId         String?
+  actorId            String?
+  campaignId         String
+  amount             Decimal           @db.Decimal(12, 3)
+  status             TransactionStatus
+  provider           String
+  providerRef        String?
+  createdAt          DateTime          @default(now())
+  donation           Donation?         @relation(fields: [donationId], references: [id])
+  actor              User?             @relation(fields: [actorId], references: [id])
+  campaign           Campaign          @relation(fields: [campaignId], references: [id])
+
+  @@index([campaignId, createdAt])
+  @@index([status, createdAt])
+}
+
+model Expense {
+  id               String        @id @default(uuid())
+  campaignId       String
+  submittedById    String
+  reviewedById     String?
+  amount           Decimal       @db.Decimal(12, 3)
+  description      String
+  invoicePath      String?
+  status           ExpenseStatus @default(SUBMITTED)
+  createdAt        DateTime      @default(now())
+  reviewedAt       DateTime?
+  campaign         Campaign      @relation(fields: [campaignId], references: [id])
+  submittedBy      User          @relation("ExpenseSubmitter", fields: [submittedById], references: [id])
+  reviewedBy       User?         @relation("ExpenseReviewer", fields: [reviewedById], references: [id])
+
+  @@index([campaignId, status])
+}
+
+model LedgerEntry {
+  id              String   @id @default(uuid())
+  campaignId      String
+  donationId      String?
+  expenseId       String?
+  entryType       String
+  amount          Decimal  @db.Decimal(12, 3)
+  debitAccount    String
+  creditAccount   String
+  metadata        Json?
+  createdAt       DateTime @default(now())
+  campaign        Campaign @relation(fields: [campaignId], references: [id])
+
+  @@index([campaignId, createdAt])
+  @@index([entryType, createdAt])
+}
+
+model CampaignSponsor {
+  id           String   @id @default(uuid())
+  campaignId   String
+  companyId    String
+  amount       Decimal  @db.Decimal(12, 3)
+  createdAt    DateTime @default(now())
+  campaign     Campaign @relation(fields: [campaignId], references: [id])
+  company      User     @relation(fields: [companyId], references: [id])
+
+  @@index([campaignId, companyId])
+}
+
+model AuditLog {
+  id          String      @id @default(uuid())
+  actorId     String?
+  action      AuditAction
+  entityType  String
+  entityId    String
+  payload     Json?
+  createdAt   DateTime    @default(now())
+  actor       User?       @relation(fields: [actorId], references: [id])
+
+  @@index([action, createdAt])
+  @@index([entityType, entityId])
+}
+
+model Dispute {
+  id            String        @id @default(uuid())
+  campaignId    String
+  openedById    String
+  handledById   String?
+  reason        String
+  details       String?
+  status        DisputeStatus @default(OPEN)
+  createdAt     DateTime      @default(now())
+  resolvedAt    DateTime?
+  campaign      Campaign      @relation(fields: [campaignId], references: [id])
+  openedBy      User          @relation("DisputeOpenedBy", fields: [openedById], references: [id])
+  handledBy     User?         @relation("DisputeHandledBy", fields: [handledById], references: [id])
+
+  @@index([campaignId, status])
+  @@index([status, createdAt])
+}
+
+model PlatformCommission {
+  id               String   @id @default(uuid())
+  campaignId       String   @unique
+  rate             Decimal  @db.Decimal(5, 4)
+  baseAmount       Decimal  @db.Decimal(12, 3)
+  commissionAmount Decimal  @db.Decimal(12, 3)
+  createdAt        DateTime @default(now())
+  campaign         Campaign @relation(fields: [campaignId], references: [id])
+}
